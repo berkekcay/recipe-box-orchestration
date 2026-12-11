@@ -122,7 +122,12 @@ def test_scaled_doubles_every_quantity_form():
 
 
 def test_scaled_keeps_text_without_leading_quantity():
-    items = ["salt to taste", "a pinch of pepper", "eggs (2)", "3-4 eggs", "1,5 l water", "1/0 cup"]
+    items = [
+        "salt to taste", "a pinch of pepper", "eggs (2)", "3-4 eggs", "1,5 l water", "1/0 cup",
+        "1/2-3/4 cup", "1.5-2 cups",
+        # Mixed numbers followed by "-" or "," are left whole, never half-scaled.
+        "1 1/2-inch piece ginger", "2 1/2-3 cups stock", "1 3/4-ounce can", "1 1/2, divided",
+    ]
     rid = _make("Odds", items)
     r = client.get(f"/recipes/{rid}/scaled", params={"factor": 3})
     assert r.json()["ingredients"] == items

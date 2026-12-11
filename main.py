@@ -146,13 +146,16 @@ def shopping_list(ids: str):
 # The final lookahead stops a quantity from being cut out of a longer token: it must
 # not be followed by another digit, "/", ".", "," or "-" (so "3-4 eggs" and "1,5 l"
 # are left alone), but a unit glued to the number ("200g flour") is fine.
+# The dec alternative may not be the whole part of a mixed number ("1" in "1 1/2"),
+# so a mixed number that fails the lookahead ("1 1/2-inch", "1 1/2, divided") is
+# left unchanged rather than half-scaled.
 _QTY_RE = re.compile(
     r"""
     ^(?P<lead>\s*)
     (?P<qty>
         (?P<whole>\d+)\s+(?P<mnum>\d+)/(?P<mden>\d+)   # mixed number: 1 1/2
       | (?P<fnum>\d+)/(?P<fden>\d+)                     # fraction: 1/2
-      | (?P<dec>\d+(?:\.\d+)?)                          # integer or decimal: 200, 1.5
+      | (?P<dec>\d+(?:\.\d+)?)(?!\s+\d+/)               # integer or decimal: 200, 1.5
     )
     (?![\d/.,\-])
     """,
@@ -226,7 +229,8 @@ def scaled_recipe(
     Response: {id, title, ingredients, tags, factor}. Only a quantity at the start of
     an ingredient is rewritten: integers ("200 g"), decimals ("1.5 cups"), fractions
     ("1/2 tsp"), mixed numbers ("1 1/2 cups") and numbers glued to a unit ("200g").
-    The new quantity is a decimal rounded as described in _format_qty. Units,
+    The new quantity is a decimal rounded as described in _format_qty (factor is a
+    float, so a factor like 1/3 is not exact and can shift an exact half). Units,
     spacing and the rest of the text are kept exactly. The stored recipe is not changed.
     """
     recipe = get_recipe(recipe_id)
