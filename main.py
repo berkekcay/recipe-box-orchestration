@@ -93,3 +93,42 @@ def get_recipe(recipe_id: int):
     if row is None:
         raise HTTPException(status_code=404, detail="unknown recipe")
     return _row_to_recipe(row)
+
+
+def _parse_ids(raw: str) -> list[int]:
+    """Parse "1,2,3" into unique ints, keeping first-seen order."""
+    parts = [p.strip() for p in raw.split(",")]
+    if any(p == "" for p in parts):
+        raise HTTPException(status_code=422, detail="ids must be a comma-separated list of integers")
+    try:
+        ids = [int(p) for p in parts]
+    except ValueError:
+        raise HTTPException(status_code=422, detail="ids must be a comma-separated list of integers")
+    return list(dict.fromkeys(ids))
+
+
+def _merge_ingredients(recipes: list[dict]) -> list[str]:
+    """De-duplicate case-insensitively after trimming; first spelling wins."""
+    seen: dict[str, str] = {}
+    for recipe in recipes:
+        for item in recipe["ingredients"]:
+            name = item.strip()
+            if name and name.lower() not in seen:
+                seen[name.lower()] = name
+    return list(seen.values())
+
+
+@app.get("/shopping-list")
+def shopping_list(ids: str):
+    recipe_ids = _parse_ids(ids)
+    placeholders = ",".join("?" * len(recipe_ids))
+    with closing(get_db()) as conn:
+        rows = conn.execute(
+            f"SELECT * FROM recipes WHERE id IN ({placeholders})", recipe_ids
+        ).fetchall()
+    by_id = {r["id"]: _row_to_recipe(r) for r in rows}
+    missing = [rid for rid in recipe_ids if rid not in by_id]
+    if missing:
+        raise HTTPException(status_code=404, detail=f"unknown recipe ids: {missing}")
+    recipes = [by_id[rid] for rid in recipe_ids]
+    return {"recipe_ids": recipe_ids, "items": _merge_ingredients(recipes)}
