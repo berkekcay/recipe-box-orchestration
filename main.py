@@ -11,11 +11,12 @@ Test:
     pytest
 """
 import json
+import re
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -137,3 +138,40 @@ def shopping_list(ids: str):
         raise HTTPException(status_code=404, detail=f"unknown recipe ids: {missing}")
     recipes = [by_id[rid] for rid in recipe_ids]
     return {"recipe_ids": recipe_ids, "items": _merge_ingredients(recipes)}
+
+
+# Leading quantity: mixed number "1 1/2", fraction "1/2", or decimal "200" / "0.5".
+_QTY_RE = re.compile(r"^\s*(?:(\d+)\s+(\d+)/(\d+)|(\d+)/(\d+)|(\d+(?:\.\d+)?))(?=\s|$)")
+
+
+def _format_qty(value: float) -> str:
+    """Round to 2 decimals and drop trailing zeros: 400.0 -> "400", 0.25 -> "0.25"."""
+    text = f"{round(value, 2):.2f}".rstrip("0").rstrip(".")
+    return text if text not in ("", "-0") else "0"
+
+
+def _scale_ingredient(item: str, factor: float) -> str:
+    """Scale the leading quantity of an ingredient; leave it alone if there is none."""
+    m = _QTY_RE.match(item)
+    if not m:
+        return item
+    whole, num, den, fnum, fden, plain = m.groups()
+    if whole is not None:
+        if int(den) == 0:
+            return item
+        qty = int(whole) + int(num) / int(den)
+    elif fnum is not None:
+        if int(fden) == 0:
+            return item
+        qty = int(fnum) / int(fden)
+    else:
+        qty = float(plain)
+    return _format_qty(qty * factor) + item[m.end():]
+
+
+@app.get("/recipes/{recipe_id}/scaled")
+def scaled_recipe(recipe_id: int, factor: float = Query(..., gt=0, le=1000)):
+    recipe = get_recipe(recipe_id)
+    recipe["ingredients"] = [_scale_ingredient(i, factor) for i in recipe["ingredients"]]
+    recipe["factor"] = factor
+    return recipe

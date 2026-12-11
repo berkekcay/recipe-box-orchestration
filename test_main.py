@@ -103,3 +103,41 @@ def test_no_tag_or_empty_tag_returns_all():
     assert any(rec["title"] == "Porridge" for rec in everything)
     assert client.get("/recipes", params={"tag": ""}).json() == everything
     assert client.get("/recipes", params={"tag": "   "}).json() == everything
+
+
+def test_scaled_doubles_quantities():
+    rid = _make("Bread", ["200 g flour", "1.5 tsp salt", "1/2 cup water", "1 1/2 tbsp oil", "yeast"])
+    r = client.get(f"/recipes/{rid}/scaled", params={"factor": 2})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["id"] == rid
+    assert body["title"] == "Bread"
+    assert body["factor"] == 2
+    assert body["ingredients"] == ["400 g flour", "3 tsp salt", "1 cup water", "3 tbsp oil", "yeast"]
+
+
+def test_scaled_fractional_factor_and_rounding():
+    rid = _make("Dressing", ["100 ml oil", "1 lemon", "3 cloves garlic"])
+    r = client.get(f"/recipes/{rid}/scaled", params={"factor": 0.5})
+    assert r.status_code == 200
+    assert r.json()["ingredients"] == ["50 ml oil", "0.5 lemon", "1.5 cloves garlic"]
+    r = client.get(f"/recipes/{rid}/scaled", params={"factor": 1 / 3})
+    assert r.json()["ingredients"] == ["33.33 ml oil", "0.33 lemon", "1 cloves garlic"]
+
+
+def test_scaled_does_not_change_stored_recipe():
+    rid = _make("Rice", ["300 g rice"])
+    client.get(f"/recipes/{rid}/scaled", params={"factor": 3})
+    assert client.get(f"/recipes/{rid}").json()["ingredients"] == ["300 g rice"]
+
+
+def test_scaled_unknown_recipe_404():
+    r = client.get("/recipes/99999/scaled", params={"factor": 2})
+    assert r.status_code == 404
+
+
+def test_scaled_bad_factor_422():
+    rid = _make("Tea", ["1 bag tea"])
+    for query in ["", "?factor=0", "?factor=-1", "?factor=abc", "?factor=5000"]:
+        r = client.get(f"/recipes/{rid}/scaled{query}")
+        assert r.status_code == 422, query
