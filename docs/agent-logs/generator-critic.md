@@ -26,7 +26,7 @@ revision rounds. Commits: `1be5ea2` (v1), `855be65` (v2), `1406bc4` (v3).
 > Known limits: no unit conversion or plurals; `flour 200 g` not scaled; no unicode
 > fractions; `200g flour` not scaled (the number must be followed by a space).
 
-## Round 1: critic on v1 — VERDICT: REVISE
+## Round 1: critic on v1 verdict: REVISE
 
 1. **[major] Validation/Tests.** `nan` and `inf` are rejected only by accident, through the
    `le=1000` cap the rubric does not ask for, with a misleading message ("less than or equal
@@ -67,7 +67,7 @@ units and trailing text kept, unchanged lines, no float noise, stored recipe unc
 > 20 tests pass. One limit the critic might raise: a factor like 1/3 arrives as the float
 > 0.3333333333333333, so 3/8 × 1/3 shows "0.12", not "0.13".
 
-## Round 2: critic on v2 — VERDICT: REVISE
+## Round 2: critic on v2 verdict: REVISE
 
 1. **[major] Correctness.** A mixed number followed by "-" or "," is half-scaled. The new
    lookahead rejects the mixed-number alternative, the regex backtracks to the decimal
@@ -94,7 +94,7 @@ the generator's 1/3 note: not a rubric violation, because the client cannot send
 > "2 1/2-3 cups stock", "1 3/4-ounce can", "1 1/2, divided", "1/2-3/4 cup", "1.5-2 cups";
 > "1 1/2 cups sugar" still scales fully. 20 tests pass; LF; +12/-3 against v2.
 
-## Round 3: critic on v3 — VERDICT: APPROVE
+## Round 3: critic on v3 verdict: APPROVE
 
 ISSUES: none.
 
