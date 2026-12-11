@@ -1,3 +1,5 @@
+import uuid
+
 from fastapi.testclient import TestClient
 
 from main import app
@@ -28,3 +30,41 @@ def test_list_recipes():
 def test_unknown_recipe_404():
     r = client.get("/recipes/99999")
     assert r.status_code == 404
+
+
+def _unique_tag(name: str) -> str:
+    # Tests share one SQLite file, so make tags unique per run.
+    return f"{name}-{uuid.uuid4().hex[:8]}"
+
+
+def test_filter_by_tag_match():
+    brunch = _unique_tag("brunch")
+    a = client.post("/recipes", json={"title": "Waffles", "tags": [brunch, "sweet"]}).json()
+    b = client.post("/recipes", json={"title": "Omelette", "tags": [_unique_tag("savory")]}).json()
+    r = client.get("/recipes", params={"tag": brunch})
+    assert r.status_code == 200
+    ids = [rec["id"] for rec in r.json()]
+    assert ids == [a["id"]]
+    assert b["id"] not in ids
+
+
+def test_filter_by_tag_no_match():
+    r = client.get("/recipes", params={"tag": _unique_tag("does-not-exist")})
+    assert r.status_code == 200
+    assert r.json() == []
+
+
+def test_filter_by_tag_case_insensitive_and_trimmed():
+    crunchy = _unique_tag("crunchy")
+    a = client.post("/recipes", json={"title": "Granola", "tags": [crunchy.upper()]}).json()
+    r = client.get("/recipes", params={"tag": f"  {crunchy.title()} "})
+    assert r.status_code == 200
+    assert [rec["id"] for rec in r.json()] == [a["id"]]
+
+
+def test_no_tag_or_empty_tag_returns_all():
+    client.post("/recipes", json={"title": "Porridge", "tags": [_unique_tag("oats")]})
+    everything = client.get("/recipes").json()
+    assert any(rec["title"] == "Porridge" for rec in everything)
+    assert client.get("/recipes", params={"tag": ""}).json() == everything
+    assert client.get("/recipes", params={"tag": "   "}).json() == everything
